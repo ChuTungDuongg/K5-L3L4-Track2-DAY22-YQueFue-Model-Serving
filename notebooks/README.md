@@ -74,3 +74,19 @@ GPU được đo là GPU Colab, không phải GPU laptop. Ghi rõ nguồn máy c
 ## Dọn dung lượng
 
 Sau khi đã giữ ZIP và kết quả cần thiết, có thể xóa runtime Colab để bỏ model và llama.cpp. Không commit `models/`, `.gguf`, `.kld`, bộ build hoặc toàn bộ `colab-runs/`. Nhớ dọn phần llama.cpp và model đã tải dở trên laptop khi không còn dùng.
+
+## Theo dõi và tiếp tục build
+
+Build llama.cpp dùng CPU. Notebook hiển thị log trực tiếp và báo thời gian chờ khi một file CUDA mất lâu để biên dịch.
+`BUILD_JOBS = 0` tự chọn mức song song. Có thể thử 4 tiến trình nếu còn RAM, nhưng số tiến trình không làm tăng CPU Colab được cấp.
+Không đổi biến giữa lúc một lệnh build đang chạy vì chỉ lệnh tiếp theo mới đọc được cấu hình mới.
+
+Giữ nguyên thư mục `/content/llama.cpp-b12977/build/` nếu muốn tiếp tục phần đã biên dịch.
+Sau khi dừng ô pipeline và cập nhật helper, có thể chạy:
+
+```bash
+python tools/colab_resume.py --jobs 4 --stop-build
+```
+
+Helper chỉ dừng cây tiến trình đang build đúng thư mục llama.cpp đó. Nó giữ nguyên file đã build rồi gọi CMake tiếp tục.
+Sau khi helper báo hoàn thành, chạy lại ô pipeline. Không cần xóa hoặc khởi động lại runtime.

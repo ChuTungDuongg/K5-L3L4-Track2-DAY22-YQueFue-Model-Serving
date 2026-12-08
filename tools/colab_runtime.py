@@ -11,11 +11,15 @@ import csv
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
+import time
 
 LLAMA_URL = "https://github.com/ggml-org/llama.cpp.git"
 LLAMA_REF = "b12977"
@@ -32,6 +36,7 @@ BUILD_OPTIONS = (
     "-DLLAMA_BUILD_TOOLS=ON", "-DLLAMA_BUILD_SERVER=ON", "-DBUILD_TESTING=OFF",
 )
 LAB_ROOT = Path(__file__).resolve().parents[1]
+HEARTBEAT_SECONDS = 30
 
 
 class RuntimeSetupError(RuntimeError):
@@ -51,11 +56,115 @@ def _capture(argv: list[str], cwd: Path | None = None) -> str:
 
 
 def _run(argv: list[str]) -> None:
+    """Forward native output to the notebook and stop the entire build on cancel."""
     print(f"$ {shlex.join(argv)}", flush=True)
     try:
-        subprocess.run(argv, check=True)
-    except (OSError, subprocess.CalledProcessError) as error:
-        raise RuntimeSetupError(f"Command failed: {shlex.join(argv)}. See the build output above.") from error
+        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, encoding="utf-8", errors="replace", bufsize=1,
+                                   start_new_session=os.name != "nt")
+    except OSError as error:
+        raise RuntimeSetupError(f"Cannot execute {argv[0]}: {error}") from error
+    events = queue.Queue()
+
+    def read_output():
+        try:
+            for line in process.stdout:
+                events.put(line)
+        finally:
+            events.put(None)
+
+    reader = threading.Thread(target=read_output, daemon=True)
+    reader.start()
+    started = last_output = time.monotonic()
+    stream_done = False
+    try:
+        while not stream_done or process.poll() is None:
+            try:
+                line = events.get(timeout=1)
+                if line is None:
+                    stream_done = True
+                else:
+                    print(line, end="", flush=True)
+                    last_output = time.monotonic()
+            except queue.Empty:
+                pass
+            now = time.monotonic()
+            if now - last_output >= HEARTBEAT_SECONDS:
+                print(f"[build] Still running, elapsed {(now - started) / 60:.1f} min. "
+                      "CUDA compilation can be quiet between files.", flush=True)
+                last_output = now
+        code = process.wait()
+        if code:
+            raise RuntimeSetupError(f"Command exited with code {code}: {shlex.join(argv)}. See output above.")
+    except BaseException:
+        if os.name != "nt":
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        elif process.poll() is None:
+            process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+        finally:
+            if os.name != "nt":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        raise
+    finally:
+        if process.stdout is not None:
+            process.stdout.close()
+
+
+def system_resources() -> dict:
+    """Read process CPU/quota and available RAM without optional dependencies."""
+    cpu = os.cpu_count() or 2
+    if hasattr(os, "sched_getaffinity"):
+        cpu = min(cpu, len(os.sched_getaffinity(0)))
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+        if quota != "max":
+            cpu = min(cpu, max(1, (int(quota) + int(period) - 1) // int(period)))
+    except (OSError, ValueError):
+        pass
+    ram = None
+    try:
+        info = Path("/proc/meminfo").read_text()
+        found = re.search(r"^MemAvailable:\s+(\d+)\s+kB", info, re.M)
+        if found:
+            ram = int(found.group(1)) * 1024
+        limit = Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        if limit != "max":
+            available = max(0, int(limit) - int(Path("/sys/fs/cgroup/memory.current").read_text()))
+            ram = min(ram, available) if ram is not None else available
+    except (OSError, ValueError):
+        pass
+    return {"cpu_count": max(1, cpu), "ram_available_gib": ram / 2**30 if ram is not None else None}
+
+
+def resolve_build_jobs(jobs: int | None, resources: dict) -> tuple[int, str]:
+    """Honor an explicit override; apply conservative limits only to auto jobs."""
+    source = "argument"
+    if jobs is None:
+        override = os.environ.get("LLAMA_BUILD_JOBS")
+        if override is not None:
+            try:
+                jobs = int(override)
+            except ValueError as error:
+                raise RuntimeSetupError("LLAMA_BUILD_JOBS must be an integer from 1 to 64.") from error
+            source = "LLAMA_BUILD_JOBS"
+    if jobs is not None:
+        if type(jobs) is not int or not 1 <= jobs <= 64:
+            raise RuntimeSetupError("Build jobs must be an integer from 1 to 64.")
+        return jobs, source
+    ram = resources["ram_available_gib"]
+    memory_jobs = max(1, int(ram // 2)) if ram is not None else 4
+    return max(1, min(4, resources["cpu_count"], memory_jobs)), "auto"
 
 
 def _require_tools() -> dict[str, str]:
@@ -151,8 +260,8 @@ def ensure_runtime(cache_dir: str | Path = "/content/llama.cpp-b12977", jobs: in
         raise RuntimeSetupError("Keep llama.cpp outside the lab repo, for example /content/llama.cpp-b12977.")
     if sys.platform != "linux":
         raise RuntimeSetupError("This runtime builder is for Linux/Colab. Run it in a Colab GPU runtime.")
-    if jobs is not None and jobs < 1:
-        raise RuntimeSetupError("Build jobs must be positive.")
+    resources = system_resources()
+    workers, jobs_source = resolve_build_jobs(jobs, resources)
     tools = _require_tools()
     gpus = parse_gpu_info(_capture([
         tools["nvidia-smi"], "--query-gpu=name,compute_cap,memory.total", "--format=csv,noheader,nounits",
@@ -183,7 +292,10 @@ def ensure_runtime(cache_dir: str | Path = "/content/llama.cpp-b12977", jobs: in
     complete = all((bin_dir / target).is_file() for target in TARGETS)
     reused = bool(not rebuild and complete and saved == key)
     if not reused:
-        workers = min(4, jobs or os.cpu_count() or 2)
+        ram = resources["ram_available_gib"]
+        print(f"Build jobs: {workers} ({jobs_source}); available CPU: {resources['cpu_count']}; "
+              f"available RAM: {f'{ram:.1f} GiB' if ram is not None else 'unknown'}. "
+              "More jobs may exhaust RAM and do not guarantee a faster build.", flush=True)
         for command in build_commands(cache, tools, architectures, workers):
             _run(command)
     version = _validate_binaries(bin_dir)
@@ -193,13 +305,14 @@ def ensure_runtime(cache_dir: str | Path = "/content/llama.cpp-b12977", jobs: in
     temporary.replace(marker)
     return {"llama_bin_dir": str(bin_dir), "llama_ref": LLAMA_REF, "llama_commit": LLAMA_COMMIT,
             "gpu": gpus, "cuda_architectures": architectures, "nvcc_version": compiler,
-            "cmake_version": cmake_version, "cxx_version": cxx_version, "version": version, "reused": reused}
+            "cmake_version": cmake_version, "cxx_version": cxx_version, "version": version, "reused": reused,
+            "build_jobs": workers, "build_jobs_source": jobs_source, "build_resources": resources}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir", type=Path, default=Path("/content/llama.cpp-b12977"))
-    parser.add_argument("--jobs", type=int)
+    parser.add_argument("--jobs", type=int, help="Build jobs, 1-64. Also accepts LLAMA_BUILD_JOBS; default uses CPU/RAM limits.")
     parser.add_argument("--rebuild", action="store_true")
     parser.add_argument("--json-output", type=Path)
     args = parser.parse_args()
