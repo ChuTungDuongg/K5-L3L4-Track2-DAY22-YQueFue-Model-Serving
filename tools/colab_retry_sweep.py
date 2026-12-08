@@ -37,6 +37,8 @@ def merge_sweeps(original: dict, retry: dict, slots: list[int], original_run: st
     for field in ("model", "slo", "machine", "engine"):
         if original.get(field) != retry.get(field):
             raise ValueError(f"Cannot merge sweeps: {field} differs from the original run.")
+    if not isinstance(original.get("load"), dict) or not isinstance(retry.get("load"), dict):
+        raise ValueError("Cannot merge sweeps: load metadata is missing or invalid.")
     for field in ("kind", "burstiness", "n_per_rate", "n_predict", "ignore_eos", "prefix", "seed"):
         if original.get("load", {}).get(field) != retry.get("load", {}).get(field):
             raise ValueError(f"Cannot merge sweeps: load.{field} differs from the original run.")
@@ -185,7 +187,13 @@ def retry_sweep(run_dir: str | Path, slots=(2,), rates=DEFAULT_RATES, repo: str 
         (folder / "results" / "logs" / "retry-error.log").write_text(traceback.format_exc(), encoding="utf-8")
     finally:
         state["finished_utc"] = datetime.now(timezone.utc).isoformat()
-        runner.write_report(folder, state)
+        try:
+            runner.write_report(folder, state)
+        except Exception as error:
+            state["report_error"] = f"{type(error).__name__}: {error}"
+            (folder / "submission" / "CUDA_REPORT.md").write_text(
+                "# Lần đo lại chưa hoàn chỉnh\n\nĐọc COLAB_RUN.json và results/logs/retry-error.log trước khi dùng số.\n",
+                encoding="utf-8")
         with (folder / "submission" / "CUDA_REPORT.md").open("a", encoding="utf-8") as output:
             output.write("\n## Đường tải được đo lại\n\nGiữ nguyên dữ liệu gốc trong sweep.original.json. "
                          "sweep.retry.json chứa dữ liệu mới. Chỉ ghép các đường khi model, SLO, workload, engine, "
