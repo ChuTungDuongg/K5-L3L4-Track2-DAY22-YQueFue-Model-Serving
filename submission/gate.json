@@ -1,6 +1,6 @@
 {
- "max_mean_kld": null,
- "min_same_top_pct": null,
- "max_vi_drop_pts": null,
- "why": ""
+  "max_mean_kld": 0.05,
+  "min_same_top_pct": 90,
+  "max_vi_drop_pts": 5,
+  "why": "Giữ phân phối gần bản BF16 và chấp nhận giảm tối đa 5 điểm phần trăm so với Q8 trên task tiếng Việt."
 }

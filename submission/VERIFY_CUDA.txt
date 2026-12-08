@@ -1,0 +1,13 @@
+INFO  Phạm vi CUDA                     chỉ kiểm tra task 3 và 4, chưa xác nhận bài nộp đầy đủ của cả nhóm
+PASS  3 · quant ladder                 2 bản quant (cần ≥ 2)
+PASS  3 · lặp lại                      mọi số tốc độ có ≥ 3 lần lặp
+PASS  3 · cửa 1 + cửa 3                có KLD và điểm tiếng Việt cho mọi bản
+PASS  3 · ngưỡng viết trước khi đo     gate.json sửa lần cuối 2026-12-08T11:34:48, số đo lúc 2026-12-08T11:41:04
+PASS  4 · open-loop                    kiểu tải: open-loop poisson
+PASS  4 · SLO                          SLO: {'ttft_p95_s': 2.0, 'itl_s': 0.1}
+PASS  4 · số slot                      -np đã đo: [1, 2, 4] (cần ≥ 2 mức)
+PASS  4 · số mức tải                   mỗi đường ≥ 4 mức rate
+PASS  4 · knee                         knee: [3.272, 2.454, 2.454]
+
+9 PASS · 0 FAIL · 1 INFO
+verify.py chỉ kiểm tra deliverable có đủ và khớp nhau; điểm do TA chấm theo RUBRIC.md.
