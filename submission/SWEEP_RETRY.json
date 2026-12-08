@@ -1,0 +1,33 @@
+{
+  "recorded_before_measurement": "2026-12-08T11:51:54.601699+00:00",
+  "reason": "Đường np2 cũ chỉ có một mức tải và độ trễ cao. Đo lại từ dải tải thấp hơn, giữ dữ liệu cũ.",
+  "original_run": "/content/lab22/colab-runs/20261208T113448115379Z",
+  "slots": [
+    2
+  ],
+  "rates": [
+    0.409,
+    0.818,
+    1.227,
+    1.636,
+    2.454,
+    3.272,
+    4.09
+  ],
+  "model": "Qwen3-1.7B-Q4_K_M.gguf",
+  "slo": {
+    "ttft_p95_s": 2.0,
+    "itl_s": 0.1
+  },
+  "load": {
+    "kind": "open-loop poisson",
+    "burstiness": 1.0,
+    "n_per_rate": 20,
+    "n_predict": 32,
+    "ignore_eos": true,
+    "prefix": "shared",
+    "seed": 22
+  },
+  "min_rate_points": 4,
+  "source_commit": "c04b54a1a22e9206642f1c64f79a3c33e42e2257"
+}

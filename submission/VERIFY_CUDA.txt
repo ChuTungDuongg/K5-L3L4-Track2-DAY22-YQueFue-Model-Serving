@@ -6,8 +6,8 @@ PASS  3 · ngưỡng viết trước khi đo     gate.json sửa lần cuối 20
 PASS  4 · open-loop                    kiểu tải: open-loop poisson
 PASS  4 · SLO                          SLO: {'ttft_p95_s': 2.0, 'itl_s': 0.1}
 PASS  4 · số slot                      -np đã đo: [1, 2, 4] (cần ≥ 2 mức)
-FAIL  4 · số mức tải                   < 4 mức rate: -np [2]
-PASS  4 · knee                         knee: [3.272, None, 2.454]
+PASS  4 · số mức tải                   mỗi đường ≥ 4 mức rate
+PASS  4 · knee                         knee: [3.272, 2.454, 2.454]
 
-8 PASS · 1 FAIL · 1 INFO
+9 PASS · 0 FAIL · 1 INFO
 verify.py chỉ kiểm tra deliverable có đủ và khớp nhau; điểm do TA chấm theo RUBRIC.md.

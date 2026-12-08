@@ -1,6 +1,6 @@
 # Phần CUDA để ghép báo cáo nhóm
 
-Trạng thái: **needs_review**.
+Trạng thái: **cuda_deliverables_ready**.
 Commit mã nguồn: `a3a09963d396be093a10afe7b47dfb99c1fd8fb1`.
 Máy đo là GPU Colab, không phải GPU laptop. Chỉ áp dụng kết quả tải cho runtime được ghi bên dưới.
 
@@ -72,7 +72,7 @@ Bản được chọn để đo tải: `Qwen3-1.7B-Q4_K_M.gguf`.
 | Slot | Knee req/s theo TTFT và hàng chờ | ITL p95 tại knee (ms) | Goodput tại knee (req/s) |
 |---:|---:|---:|---:|
 | 1 | 3.272 | 9.043182193548295 | 2.7583906756367917 |
-| 2 | None | chưa có | None |
+| 2 | 2.454 | 11.746399419353697 | 2.0678852446484175 |
 | 4 | 2.454 | 24.566101096774393 | 2.0256241517996965 |
 
 ## Cần nhóm kết luận thêm
@@ -81,3 +81,11 @@ Knee trong starter xét TTFT và độ ổn định hàng chờ. Đối chiếu 
 Dùng các số ở trên để viết khuyến nghị. Nếu không có điểm tải đạt SLO hoặc không có bản qua gate, ghi rõ điều đó.
 Đây là phần viết từ dữ liệu thực đo để ghép vào REPORT.md, chưa thay thế báo cáo hoàn chỉnh của nhóm.
 Các phép đo KLD có tập dữ liệu nhỏ, điểm tiếng Việt chỉ dựa trên 30 câu và GPU Colab có thể khác giữa các phiên.
+
+## Lượt đo tải bổ sung
+
+Phần quant và các đường slot không đo lại được giữ từ lượt gốc. Đường slot được bổ sung lấy từ lượt chạy mới có cùng model, dữ liệu và SLO. Xem SWEEP_RETRY.json để biết dải tải ghi trước đo. sweep.original.json giữ nguyên lượt cũ, sweep.retry.json giữ riêng số đo mới.
+
+## Đường tải được đo lại
+
+Giữ nguyên dữ liệu gốc trong sweep.original.json. sweep.retry.json chứa dữ liệu mới. Chỉ ghép các đường khi model, SLO, workload, engine, máy đo và context khớp. Xem SWEEP_RETRY.json và provenance từng đường.

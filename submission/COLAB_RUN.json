@@ -1,5 +1,5 @@
 {
-  "status": "needs_review",
+  "status": "cuda_deliverables_ready",
   "config": {
     "model_tier": "8gb",
     "include_team_tasks": false,
@@ -28,7 +28,7 @@
     "prompt_turns": 20,
     "prompt_prediction": "Dự đoán A dùng lại được nhiều token ở đầu hơn B vì phần cố định đứng trước giờ thay đổi."
   },
-  "run_dir": "/content/lab22/colab-runs/20261208T113448115379Z",
+  "run_dir": "/content/lab22/colab-runs/20261208T115154589683Z-retry",
   "source_commit": "a3a09963d396be093a10afe7b47dfb99c1fd8fb1",
   "source_worktree_dirty": false,
   "python": "3.13.16",
@@ -78,6 +78,10 @@
     ]
   },
   "selected_model": "Qwen3-1.7B-Q4_K_M.gguf",
-  "verify_cuda_exit_code": 1,
-  "finished_utc": "2026-12-08T11:43:14.361308+00:00"
+  "verify_cuda_exit_code": 0,
+  "finished_utc": "2026-12-08T11:54:16.049638+00:00",
+  "sweep_retry": true,
+  "source_original_run": "/content/lab22/colab-runs/20261208T113448115379Z",
+  "retry_source_commit": "c04b54a1a22e9206642f1c64f79a3c33e42e2257",
+  "retry_source_worktree_dirty": false
 }
