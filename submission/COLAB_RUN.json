@@ -1,0 +1,83 @@
+{
+  "status": "needs_review",
+  "config": {
+    "model_tier": "8gb",
+    "include_team_tasks": false,
+    "group": "YQueFue",
+    "runtime_mode": "prebuilt",
+    "explore_if_gate_fails": true,
+    "gate": {
+      "max_mean_kld": 0.05,
+      "min_same_top_pct": 90,
+      "max_vi_drop_pts": 5,
+      "why": "Giữ phân phối gần bản BF16 và chấp nhận giảm tối đa 5 điểm phần trăm so với Q8 trên task tiếng Việt."
+    },
+    "slo": {
+      "ttft_p95_s": 2.0,
+      "itl_s": 0.1
+    },
+    "slots": [
+      1,
+      2,
+      4
+    ],
+    "repeats": 3,
+    "chunks": 8,
+    "kld_ctx": 512,
+    "requests_per_rate": 20,
+    "prompt_turns": 20,
+    "prompt_prediction": "Dự đoán A dùng lại được nhiều token ở đầu hơn B vì phần cố định đứng trước giờ thay đổi."
+  },
+  "run_dir": "/content/lab22/colab-runs/20261208T113448115379Z",
+  "source_commit": "a3a09963d396be093a10afe7b47dfb99c1fd8fb1",
+  "source_worktree_dirty": false,
+  "python": "3.13.16",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "data_sha256": {
+    "system.md": "4290d2da26ede580c888cc1f9c9c363b9747bec9218588618a0245cf6f0a2edd",
+    "tools.json": "8af05a10d83d219c3c60c67c4199ca353ad03600e006c715fdd3bd864a870a0c",
+    "vi_tasks.jsonl": "6238e3bbcee196e82bf2ed84ec41541b4ea3b6fe5f8ca3c931a89f6611f8e697",
+    "kld_text.txt": "c7df65197be1e5a2dccc0538643d7f391888d5f3b490db54c3933ef10405d6d0",
+    "questions.jsonl": "158e3951914ec5950bfed8820ec244ff7a90c69542cbf9ac8c9c0855b184a180"
+  },
+  "runtime": {
+    "llama_bin_dir": "/content/llama-prebuilt-b12977/runtime/llama-b12977",
+    "library_path": "/content/llama-prebuilt-b12977/runtime/cudart-llama-b12977-bin-ubuntu-cuda-12.8-x64:/content/llama-prebuilt-b12977/runtime/llama-b12977",
+    "version": "version: 1.1.1-dev (build 12977, commit 1579b0254)\nbuilt with GNU 13.3.0 for Linux x86_64",
+    "devices": "Available devices:\n  CUDA0: Tesla T4 (14912 MiB, 14807 MiB free)",
+    "runtime_kind": "prebuilt",
+    "llama_ref": "b12977",
+    "llama_commit": "1579b02545274244eb159d204218d8dfab37baf0",
+    "gpu": [
+      {
+        "name": "Tesla T4",
+        "compute_cap": "7.5",
+        "memory_mib": 15360,
+        "cuda_architecture": "75"
+      }
+    ],
+    "cuda_architectures": [
+      "75"
+    ],
+    "reused": false,
+    "assets": [
+      {
+        "name": "llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "size": 229754183,
+        "sha256": "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9"
+      },
+      {
+        "name": "cudart-llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "size": 594373580,
+        "sha256": "55bdcd57443b431f9397a7256dc9d292ceb9b001e452405be0d72662bc948964"
+      }
+    ],
+    "host_libc": [
+      "glibc",
+      "2.39"
+    ]
+  },
+  "selected_model": "Qwen3-1.7B-Q4_K_M.gguf",
+  "verify_cuda_exit_code": 1,
+  "finished_utc": "2026-12-08T11:43:14.361308+00:00"
+}

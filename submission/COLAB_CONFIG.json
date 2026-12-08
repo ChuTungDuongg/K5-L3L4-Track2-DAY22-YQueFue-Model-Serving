@@ -1,0 +1,31 @@
+{
+  "recorded_before_measurement": "2026-12-08T11:34:48.121129+00:00",
+  "config": {
+    "model_tier": "8gb",
+    "include_team_tasks": false,
+    "group": "YQueFue",
+    "runtime_mode": "prebuilt",
+    "explore_if_gate_fails": true,
+    "gate": {
+      "max_mean_kld": 0.05,
+      "min_same_top_pct": 90,
+      "max_vi_drop_pts": 5,
+      "why": "Giữ phân phối gần bản BF16 và chấp nhận giảm tối đa 5 điểm phần trăm so với Q8 trên task tiếng Việt."
+    },
+    "slo": {
+      "ttft_p95_s": 2.0,
+      "itl_s": 0.1
+    },
+    "slots": [
+      1,
+      2,
+      4
+    ],
+    "repeats": 3,
+    "chunks": 8,
+    "kld_ctx": 512,
+    "requests_per_rate": 20,
+    "prompt_turns": 20,
+    "prompt_prediction": "Dự đoán A dùng lại được nhiều token ở đầu hơn B vì phần cố định đứng trước giờ thay đổi."
+  }
+}
