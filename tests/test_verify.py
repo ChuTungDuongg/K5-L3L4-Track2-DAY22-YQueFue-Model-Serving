@@ -20,6 +20,7 @@ def run(tmp: Path, report: str, edit=None) -> tuple[int, str]:
     for f in REF.glob("*.json"):
         if f.name != "gate.json":
             shutil.copy(f, tmp / "results" / f.name)
+    shutil.copy(REF / "gate.json", tmp / "submission" / "gate.json")
     (tmp / "submission" / "REPORT.md").write_text(report, encoding="utf-8")
     if edit:
         edit(tmp)
@@ -33,7 +34,9 @@ def test_example_report_passes(tmp_path):
 
 
 def test_blank_template_fails(tmp_path):
-    code, out = run(tmp_path, (ROOT / "submission" / "REPORT.md").read_text(encoding="utf-8"))
+    blank = "# Báo cáo lab\n\n[điền nhóm và số đo]\n\n" + "\n".join(
+        "## " + section for section in ("Khuyến nghị", "KV", "Thứ tự prompt", "Quant", "Knee", "Giới hạn"))
+    code, out = run(tmp_path, blank)
     assert code == 1 and "đã điền" in out
 
 
@@ -67,6 +70,8 @@ def test_closed_loop_sweep_fails(tmp_path):
 def prepare_cuda_results(tmp: Path) -> None:
     """Copy real reference artifacts without the other members' deliverables."""
     (tmp / "results").mkdir()
+    (tmp / "submission").mkdir()
+    shutil.copy(REF / "gate.json", tmp / "submission" / "gate.json")
     shutil.copy(ROOT / "verify.py", tmp)
     for name in ("quant.json", "sweep.json"):
         shutil.copy(REF / name, tmp / "results" / name)
@@ -137,3 +142,46 @@ def test_cuda_scope_rejects_corrupt_json(tmp_path):
     (tmp_path / "results" / "quant.json").write_text('{"rows":', encoding="utf-8")
     code, out = run_scope(tmp_path, "--scope", "cuda")
     assert code == 1 and "JSON hỏng" in out
+
+
+def test_cuda_scope_requires_actual_submitted_gate_file(tmp_path):
+    prepare_cuda_results(tmp_path)
+    (tmp_path / "submission" / "gate.json").unlink()
+    code, out = run_scope(tmp_path, "--scope", "cuda")
+    assert code == 1 and "gate khớp file nộp" in out and "submission/gate.json" in out
+
+
+@pytest.mark.parametrize("key,value", [("max_mean_kld", 0.9), ("min_same_top_pct", 10),
+                                       ("max_vi_drop_pts", 100), ("why", "Changed after seeing the result")])
+def test_submitted_gate_must_match_frozen_thresholds_and_reason(tmp_path, key, value):
+    prepare_cuda_results(tmp_path)
+    path = tmp_path / "submission" / "gate.json"
+    gate = json.loads(path.read_text(encoding="utf-8"))
+    gate[key] = value
+    path.write_text(json.dumps(gate), encoding="utf-8")
+    code, out = run_scope(tmp_path, "--scope", "cuda")
+    assert code == 1 and "khác ngưỡng đã dùng" in out and key in out
+
+
+@pytest.mark.parametrize("mutation", ["invented", "above_slo", "unstable", "missing_point", "nan", "invalid_rate"])
+def test_knee_is_checked_against_valid_measured_points(tmp_path, mutation):
+    prepare_cuda_results(tmp_path)
+    path = tmp_path / "results" / "sweep.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    curve = data["curves"][0]
+    if mutation == "invented":
+        curve["knee_rate"] = 12345
+    elif mutation == "above_slo":
+        curve["points"][0]["ttft_p95_s"] = data["slo"]["ttft_p95_s"] + 10
+    elif mutation == "unstable":
+        curve["points"][0]["stable"] = False
+    elif mutation == "missing_point":
+        curve.pop("points")
+    elif mutation == "nan":
+        curve["points"][0]["ttft_p95_s"] = float("nan")
+    else:
+        curve["points"][0]["rate"] = "not a number"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    code, out = run_scope(tmp_path, "--scope", "cuda")
+    assert code == 1 and "4 · knee" in out
+    assert "Traceback" not in out
