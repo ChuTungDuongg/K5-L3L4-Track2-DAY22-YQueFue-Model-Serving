@@ -15,11 +15,13 @@ Script trong `steps/` là **starter tuỳ chọn**. Bạn có thể dùng Ollama
 ## Chạy phần CUDA trên Google Colab
 
 Mở [`notebooks/Lab22_CUDA_Colab.ipynb`](notebooks/Lab22_CUDA_Colab.ipynb), chọn GPU rồi **Run all**.
-Notebook tự build llama.cpp CUDA, tải Qwen3-1.7B Q4/Q8 cùng BF16 vào runtime, tính base logits và chạy task 3, 4.
+Notebook tải bản llama.cpp CUDA dựng sẵn chính thức, kiểm SHA-256, tải Qwen3-1.7B Q4/Q8 cùng BF16 vào runtime, tính base logits và chạy task 3, 4.
+Mặc định không biên dịch. Nếu gói dựng sẵn không tương thích thư viện hệ thống hoặc driver, notebook báo lỗi rõ và giữ log, không âm thầm chuyển sang build dài.
 Không cần cài hoặc nâng cấp Torch/TorchAO. Các model không tải về laptop.
 Cuối lượt chạy, tải ZIP kết quả và bàn giao theo [hướng dẫn Colab](notebooks/README.md).
 Mặc định đây là phần của thành viên CUDA, còn KV và prompt do hai thành viên khác thực hiện.
 Kết quả cần ghi rõ máy đo là GPU Colab thực tế, không phải GPU laptop.
+Đề gốc yêu cầu đo trên laptop cá nhân và chưa nêu rõ việc nộp số từ Colab. Hỏi TA về phạm vi máy được chấp nhận trước khi dùng số Colab để nộp.
 
 ## 0 · Chuẩn bị, tối hôm trước (không tính vào 105′)
 
