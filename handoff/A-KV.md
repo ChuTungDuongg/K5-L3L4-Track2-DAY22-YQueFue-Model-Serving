@@ -40,8 +40,8 @@ python verify.py   # 1 · KV calculator: PASS (5 config) · 1 · khớp server: 
 
 ## Lưu ý cho cả nhóm khi chạy trên Windows
 
-1. **`LLAMA_BIN_DIR` không có tác dụng trên Windows**: `find()` tìm file `llama-server` không có đuôi `.exe`. Hãy thêm thư mục llama.cpp vào `PATH` như lệnh ở trên.
+1. **Bản hiện tại hỗ trợ `LLAMA_BIN_DIR` trên Windows**: `find()` dùng `shutil.which()` để tìm cả file `.exe`. Có thể đặt biến này đến thư mục chứa llama.cpp hoặc thêm thư mục vào `PATH` như lệnh ở trên.
 2. **Đã sửa `servekit/server.py`**: bản gốc tắt server bằng `SIGINT`, Windows báo `ValueError: Unsupported signal: 2`, và llama-server bị bỏ lại chạy ngầm. Bản sửa dùng `terminate()` trên Windows. Task 2 và task 4 cũng dùng hàm này, nên B và chủ máy CUDA cần lấy bản sửa nếu chạy Windows.
 3. Đặt `PYTHONIOENCODING=utf-8` (`$env:PYTHONIOENCODING="utf-8"`) nếu console báo `UnicodeEncodeError` khi in tiếng Việt.
-4. `tools/get_models.py` xoá file đang tải dở khi kết nối đứt giữa chừng, vì sha256 không khớp. Nếu mạng chập chờn, tải bằng `curl -L -C - --retry 10` rồi tự kiểm sha256.
+4. `tools/get_models.py` hiện giữ `.part` khi mạng bị ngắt, tự thử lại và tải tiếp nếu server hỗ trợ Range. Nếu server gửi lại cả file, script bắt đầu ghi từ đầu để tránh nối trùng dữ liệu. Chỉ sau khi đủ byte và SHA-256 khớp, file mới được đổi sang tên cuối. `.part` bị xoá khi nội dung đã tải đủ nhưng checksum không khớp.
 5. Trường `machine` trong JSON trên Windows không ghi tên chip thương mại và RAM. Hãy bổ sung bằng tay trong REPORT.

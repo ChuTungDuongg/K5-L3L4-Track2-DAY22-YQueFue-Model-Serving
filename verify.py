@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from datetime import datetime
@@ -70,6 +71,9 @@ def check_quant(d: dict) -> None:
     miss = [r.get("model") for r in rows if (r.get("kld") or {}).get("mean_kld") is None or (r.get("vi") or {}).get("score_pct") is None]
     rec("PASS" if not miss else "FAIL", "3 · cửa 1 + cửa 3", "có KLD và điểm tiếng Việt cho mọi bản" if not miss else f"thiếu: {miss}")
     g = d.get("gate_thresholds") or {}
+    if not isinstance(g, dict):
+        g = {}
+    check_gate_file(g)
     if not all(g.get(k) is not None for k in ("max_mean_kld", "min_same_top_pct", "max_vi_drop_pts")):
         rec("FAIL", "3 · ngưỡng gate", "chưa ghi ngưỡng gate (submission/gate.json)")
     else:
@@ -84,16 +88,93 @@ def check_quant(d: dict) -> None:
             rec("INFO", "3 · lý do ngưỡng", "nên có một câu 'why' trong gate.json")
 
 
+def finite_number(value, *, positive=False) -> bool:
+    return (type(value) in (int, float) and math.isfinite(value)
+            and (value > 0 if positive else value >= 0))
+
+
+def check_gate_file(embedded: dict) -> None:
+    """The submitted thresholds must be the same ones used by the measurement."""
+    path = SUB / "gate.json"
+    try:
+        actual = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        rec("FAIL", "3 · gate khớp file nộp", f"thiếu hoặc không đọc được submission/gate.json ({type(error).__name__})")
+        return
+    keys = ("max_mean_kld", "min_same_top_pct", "max_vi_drop_pts")
+    valid = (isinstance(actual, dict) and all(finite_number(actual.get(key)) for key in keys)
+             and actual["min_same_top_pct"] <= 100 and actual["max_vi_drop_pts"] <= 100
+             and isinstance(actual.get("why"), str) and bool(actual["why"].strip()))
+    if not valid:
+        rec("FAIL", "3 · gate khớp file nộp", "submission/gate.json cần ba ngưỡng hợp lệ và lý do why")
+        return
+    different = [key for key in (*keys, "why") if actual.get(key) != embedded.get(key)]
+    rec("FAIL" if different else "PASS", "3 · gate khớp file nộp",
+        "khác ngưỡng đã dùng trong quant.json: " + ", ".join(different) if different
+        else "ba ngưỡng và lý do khớp quant.json")
+
+
+def measured_knee(points, slo_ttft: float) -> float | None:
+    """Recompute the starter's TTFT/queue knee from validated measured points.
+
+    ITL is checked separately when interpreting the recommendation. Missing
+    TTFT is allowed only when request errors explain the missing measurement.
+    """
+    if not isinstance(points, list) or not points:
+        raise ValueError("thiếu danh sách điểm tải thực đo")
+    rates = set()
+    for point in points:
+        if not isinstance(point, dict) or not finite_number(point.get("rate"), positive=True):
+            raise ValueError("rate phải là số hữu hạn và lớn hơn 0")
+        if point["rate"] in rates:
+            raise ValueError("rate bị lặp trong cùng một đường")
+        rates.add(point["rate"])
+        errors = point.get("n_err", 0)
+        if type(errors) is not int or errors < 0:
+            raise ValueError("n_err phải là số nguyên không âm")
+        value = point.get("ttft_p95_s")
+        if not finite_number(value) and not (value is None and errors > 0):
+            raise ValueError("thiếu hoặc sai ttft_p95_s của điểm tải")
+        if point.get("stable") is not None and type(point["stable"]) is not bool:
+            raise ValueError("stable phải là true, false hoặc null")
+    best = None
+    for point in sorted(points, key=lambda p: p["rate"]):
+        value = point.get("ttft_p95_s")
+        if value is None or point.get("n_err", 0) > 0 or value > slo_ttft or point.get("stable") is False:
+            break
+        best = point["rate"]
+    return best
+
+
 def check_sweep(d: dict) -> None:
     load_ = d.get("load", {})
     rec("PASS" if "open" in str(load_.get("kind", "")).lower() else "FAIL", "4 · open-loop", f"kiểu tải: {load_.get('kind', '?')}")
-    rec("PASS" if (d.get("slo") or {}).get("ttft_p95_s") else "FAIL", "4 · SLO", f"SLO: {d.get('slo')}")
+    slo = (d.get("slo") or {}).get("ttft_p95_s")
+    valid_slo = finite_number(slo, positive=True)
+    rec("PASS" if valid_slo else "FAIL", "4 · SLO", f"SLO: {d.get('slo')}")
     curves = d.get("curves", [])
+    if not isinstance(curves, list) or any(not isinstance(curve, dict) for curve in curves):
+        rec("FAIL", "4 · knee", "curves phải là danh sách các đường tải")
+        return
     nps = [c.get("np") for c in curves]
     rec("PASS" if len(curves) >= 2 else "FAIL", "4 · số slot", f"-np đã đo: {nps} (cần ≥ 2 mức)")
-    thin = [c.get("np") for c in curves if len(c.get("points", [])) < 4]
+    thin = [c.get("np") for c in curves if not isinstance(c.get("points"), list) or len(c["points"]) < 4]
     rec("PASS" if not thin else "FAIL", "4 · số mức tải", "mỗi đường ≥ 4 mức rate" if not thin else f"< 4 mức rate: -np {thin}")
-    rec("PASS" if all("knee_rate" in c for c in curves) and curves else "FAIL", "4 · knee", f"knee: {[c.get('knee_rate') for c in curves]}")
+    problems = []
+    for curve in curves:
+        try:
+            if not valid_slo:
+                raise ValueError("SLO không hợp lệ")
+            expected = measured_knee(curve.get("points"), slo)
+            actual = curve.get("knee_rate")
+            if "knee_rate" not in curve or (actual is not None and not finite_number(actual, positive=True)):
+                raise ValueError("thiếu hoặc sai knee_rate")
+            if actual != expected:
+                raise ValueError(f"knee ghi {actual}, tính từ điểm tải là {expected}")
+        except ValueError as error:
+            problems.append(f"np={curve.get('np')}: {error}")
+    rec("FAIL" if problems or not curves else "PASS", "4 · knee",
+        "; ".join(problems) if problems else f"knee khớp điểm tải thực đo: {[c.get('knee_rate') for c in curves]}")
 
 
 def check_report(kv, po, qu, sw) -> None:

@@ -29,7 +29,7 @@ Kết quả cần ghi rõ máy đo là GPU Colab thực tế, không phải GPU 
 brew install llama.cpp                       # macOS. Linux/Windows: bản build sẵn ở github.com/ggml-org/llama.cpp/releases,
                                              #   rồi export LLAMA_BIN_DIR=<thư mục có llama-server>
 python tools/get_models.py --tier 16gb       # Qwen3-8B Q4_K_M + Q8_0, 13,7 GB, kiểm sha256, tải tiếp được nếu đứt
-python -m pytest -q tests                    # 40 test, không cần model
+python -m pytest -q tests                    # kiểm thử code, không cần model
 python steps/1_kv.py                         # không cần model: thấy bảng KV là xong
 ```
 
