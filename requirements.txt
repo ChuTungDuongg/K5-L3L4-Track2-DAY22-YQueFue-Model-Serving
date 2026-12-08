@@ -1,3 +1,4 @@
-# Không cần gói nào: servekit, steps/, verify.py và tools/ chỉ dùng thư viện chuẩn của Python ≥ 3.11.
-# pytest chỉ để chạy tests/ (tuỳ chọn):
-pytest>=8
+# Python runtime: thư viện chuẩn của Python >= 3.11, không cần torch/torchao.
+# Colab dùng toolchain CUDA/CMake của hệ thống và llama.cpp được khóa phiên bản.
+# Chỉ cài requirements này khi chạy tests. PyPI được kiểm tra ngày 2026-12-08.
+pytest>=9.2,<10
