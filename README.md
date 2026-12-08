@@ -12,6 +12,15 @@ Script trong `steps/` là **starter tuỳ chọn**. Bạn có thể dùng Ollama
 
 > Mở [`guide/index.html`](guide/index.html) trong trình duyệt: guide tương tác, mỗi câu hỏi một trang, có mô phỏng KV, prefix cache, gate và hàng chờ.
 
+## Chạy phần CUDA trên Google Colab
+
+Mở [`notebooks/Lab22_CUDA_Colab.ipynb`](notebooks/Lab22_CUDA_Colab.ipynb), chọn GPU rồi **Run all**.
+Notebook tự build llama.cpp CUDA, tải Qwen3-1.7B Q4/Q8 cùng BF16 vào runtime, tính base logits và chạy task 3, 4.
+Không cần cài hoặc nâng cấp Torch/TorchAO. Các model không tải về laptop.
+Cuối lượt chạy, tải ZIP kết quả và bàn giao theo [hướng dẫn Colab](notebooks/README.md).
+Mặc định đây là phần của thành viên CUDA, còn KV và prompt do hai thành viên khác thực hiện.
+Kết quả cần ghi rõ máy đo là GPU Colab thực tế, không phải GPU laptop.
+
 ## 0 · Chuẩn bị, tối hôm trước (không tính vào 105′)
 
 ```bash

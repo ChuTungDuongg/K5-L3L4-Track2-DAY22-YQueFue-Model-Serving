@@ -2,12 +2,14 @@
 """LAB 22 · kiểm tra deliverable. Không chấm ai nhanh hơn: chỉ kiểm tra số đo đủ, tái lập được, và REPORT khớp số.
 
   python verify.py            # in PASS / FAIL / INFO cho từng mục, exit 1 nếu có FAIL
+  python verify.py --scope cuda  # chỉ kiểm tra task 3 và 4 trước khi bàn giao nhóm
 
 Không phụ thuộc công cụ: nếu bạn đo bằng engine khác (Ollama, MLX, vLLM…), ghi kết quả vào results/*.json
 theo cùng các trường bên dưới (xem README, mục "Định dạng results") là verify.py đọc được.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -140,12 +142,24 @@ def check_report(kv, po, qu, sw) -> None:
         rec("PASS" if ms_ok else "FAIL", "REPORT · số TTFT", "REPORT có TTFT trung vị khớp results/prompt_order.json" if ms_ok else f"không thấy TTFT trung vị {[round(m * 1000) for m in med if m]} ms")
 
 
-def main() -> int:
-    kv, po, qu, sw = (load(n) for n in ("kv.json", "prompt_order.json", "quant.json", "sweep.json"))
-    for d, f in ((kv, check_kv), (po, check_prompt), (qu, check_quant), (sw, check_sweep)):
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--scope", choices=("all", "cuda"), default="all",
+                    help="all: bài nộp cả nhóm (mặc định), cuda: chỉ task 3 và 4")
+    args = ap.parse_args(argv)
+    out.clear()
+    if args.scope == "cuda":
+        rec("INFO", "Phạm vi CUDA", "chỉ kiểm tra task 3 và 4, chưa xác nhận bài nộp đầy đủ của cả nhóm")
+        qu, sw = (load(n) for n in ("quant.json", "sweep.json"))
+        checks = ((qu, check_quant), (sw, check_sweep))
+    else:
+        kv, po, qu, sw = (load(n) for n in ("kv.json", "prompt_order.json", "quant.json", "sweep.json"))
+        checks = ((kv, check_kv), (po, check_prompt), (qu, check_quant), (sw, check_sweep))
+    for d, f in checks:
         if d is not None:
             f(d)
-    check_report(kv, po, qu, sw)
+    if args.scope == "all":
+        check_report(kv, po, qu, sw)
     for s, item, msg in out:
         mark = {"PASS": "\033[32mPASS\033[0m", "FAIL": "\033[31mFAIL\033[0m", "INFO": "\033[33mINFO\033[0m"}[s] if sys.stdout.isatty() else s
         print(f"{mark}  {item:<32} {msg}")
