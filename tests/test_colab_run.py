@@ -28,7 +28,7 @@ def lab(tmp_path):
 
 def fake_run(monkeypatch, *, mode="success"):
     commands = []
-    monkeypatch.setattr(runner, "ensure_runtime", lambda *a, **k: {
+    monkeypatch.setattr(runner, "prepare_runtime", lambda *a, **k: {
         "llama_bin_dir": "/test/bin", "gpu": [{"name": "TEST FIXTURE, not a measured GPU"}], "version": "test"})
 
     def command(argv, *, cwd, env, log):
@@ -122,9 +122,41 @@ def test_choice_never_recommends_a_failed_quant():
     {"gate": {"max_mean_kld": 0.1}}, {"gate": {**runner.DEFAULT_CONFIG["gate"], "max_mean_kld": float("nan")}},
     {"slots": [1]}, {"slots": [1, []]}, {"repeats": 2}, {"model_tier": "16gb"},
     {"include_team_tasks": "false"}, {"slo": {"ttft_p95_s": 0, "itl_s": 0.1}},
+    {"runtime_mode": "untrusted"},
 ])
 def test_bad_config_fails_before_a_runtime_or_run_folder_is_created(lab, monkeypatch, config):
-    monkeypatch.setattr(runner, "ensure_runtime", lambda *a: pytest.fail("runtime must not start"))
+    monkeypatch.setattr(runner, "prepare_runtime", lambda *a: pytest.fail("runtime must not start"))
     with pytest.raises(ValueError):
         runner.run_lab(config, lab)
     assert not (lab / "colab-runs").exists()
+
+
+def test_source_build_is_only_used_when_requested(monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner, "ensure_runtime", lambda path: calls.append(path) or {"runtime_kind": "source"})
+    assert runner.prepare_runtime("source", "/content/source-cache") == {"runtime_kind": "source"}
+    assert calls == ["/content/source-cache"]
+
+
+def test_prebuilt_runtime_skips_source_builder_and_stops_only_existing_build(tmp_path, monkeypatch):
+    from tools import colab_prebuilt, colab_resume
+    build = tmp_path / "source" / "build"
+    build.mkdir(parents=True)
+    (build / "CMakeCache.txt").write_text("fixture")
+    stopped = []
+    monkeypatch.setattr(colab_resume, "stop_matching_build", lambda path: stopped.append(path))
+    monkeypatch.setattr(runner, "ensure_runtime", lambda *a: pytest.fail("must not start source compilation"))
+    monkeypatch.setattr(colab_prebuilt, "install_prebuilt", lambda: {"runtime_kind": "prebuilt"})
+    assert runner.prepare_runtime("prebuilt", build.parent) == {"runtime_kind": "prebuilt"}
+    assert stopped == [build]
+    assert (build / "CMakeCache.txt").is_file()
+
+
+def test_prebuilt_loader_failure_never_silently_starts_a_source_build(tmp_path, monkeypatch):
+    from tools import colab_prebuilt
+    def incompatible():
+        raise RuntimeError("GLIBC fixture")
+    monkeypatch.setattr(colab_prebuilt, "install_prebuilt", incompatible)
+    monkeypatch.setattr(runner, "ensure_runtime", lambda *a: pytest.fail("no automatic source fallback"))
+    with pytest.raises(RuntimeError, match="GLIBC"):
+        runner.prepare_runtime("prebuilt", tmp_path)

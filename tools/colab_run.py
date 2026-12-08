@@ -32,6 +32,7 @@ from tools.colab_runtime import ensure_runtime
 PROFILES = {"8gb": "Qwen3-1.7B", "smoke": "Qwen3-0.6B"}
 DEFAULT_CONFIG = {
     "model_tier": "8gb", "include_team_tasks": False, "group": "YQueFue",
+    "runtime_mode": "prebuilt",
     "explore_if_gate_fails": True,
     "gate": {"max_mean_kld": 0.05, "min_same_top_pct": 90, "max_vi_drop_pts": 5,
              "why": "Giữ phân phối gần bản BF16 và chấp nhận giảm tối đa 5 điểm phần trăm so với Q8 trên task tiếng Việt."},
@@ -48,6 +49,8 @@ def validate_config(config: dict) -> dict:
     c.update(config)
     if c["model_tier"] not in PROFILES:
         raise ValueError("Notebook hỗ trợ model_tier='8gb' (1.7B) hoặc 'smoke' (0.6B).")
+    if c["runtime_mode"] not in {"prebuilt", "source"}:
+        raise ValueError("runtime_mode phải là 'prebuilt' hoặc 'source'.")
     if not isinstance(c["include_team_tasks"], bool) or not isinstance(c["explore_if_gate_fails"], bool):
         raise ValueError("include_team_tasks và explore_if_gate_fails phải là true hoặc false.")
     if not isinstance(c.get("group"), str) or not c["group"].strip():
@@ -86,6 +89,17 @@ def select_quant(rows: list[dict]) -> dict | None:
                 and isinstance(r.get("tg128_tok_s"), (int, float))
                 and math.isfinite(r["tg128_tok_s"]) and r["tg128_tok_s"] > 0]
     return max(eligible, key=lambda r: (r["tg128_tok_s"], -r.get("size_gib", math.inf))) if eligible else None
+
+
+def prepare_runtime(mode: str, source_cache: str | Path) -> dict:
+    if mode == "source":
+        return ensure_runtime(source_cache)
+    build = Path(source_cache) / "build"
+    if (build / "CMakeCache.txt").is_file():
+        from tools.colab_resume import stop_matching_build
+        stop_matching_build(build)
+    from tools.colab_prebuilt import install_prebuilt
+    return install_prebuilt()
 
 
 def run_command(argv: list[str], *, cwd: Path, env: dict, log: Path) -> None:
@@ -234,10 +248,13 @@ def run_lab(config: dict, repo: str | Path = ROOT, runtime_cache: str | Path = "
 
     try:
         print("[1/5] Chuẩn bị llama.cpp CUDA, không sử dụng torch/torchao.", flush=True)
-        runtime = ensure_runtime(runtime_cache)
+        runtime = prepare_runtime(c["runtime_mode"], runtime_cache)
         state["runtime"] = runtime
         env["LLAMA_BIN_DIR"] = runtime["llama_bin_dir"]
         env["PATH"] = runtime["llama_bin_dir"] + os.pathsep + env.get("PATH", "")
+        if runtime.get("library_path"):
+            env["LD_LIBRARY_PATH"] = runtime["library_path"] + (
+                os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
         print("[2/5] Tải Q4, Q8 và BF16 vào runtime Colab. Kiểm SHA256.", flush=True)
         command([str(repo / "tools" / "get_models.py"), "--tier", c["model_tier"], "--include-base"], "download-models")
         stem = PROFILES[c["model_tier"]]
