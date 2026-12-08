@@ -33,6 +33,16 @@ from servekit.prompts import load_prompt
 from servekit.server import llama_server, version
 
 
+def should_stop(points: list[dict], slo_ttft: float, stop_factor: float, min_points: int = 4) -> bool:
+    """Collect the declared minimum before stopping an overloaded curve early."""
+    if len(points) < min_points:
+        return False
+    latest = points[-1]
+    return bool((latest.get("ttft_p95_s") and latest["ttft_p95_s"] > stop_factor * slo_ttft)
+                or (latest.get("stable") is False and len(points) >= 2
+                    and points[-2].get("stable") is False))
+
+
 def payload_fn(prefix: str, n_predict: int):
     def make(i: int) -> dict:
         p = load_prompt(i)
@@ -63,9 +73,14 @@ def main():
     ap.add_argument("--burstiness", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=22)
     ap.add_argument("--stop-factor", type=float, default=2.5, help="bỏ các rate cao hơn khi p95 TTFT > factor × SLO")
+    ap.add_argument("--min-rate-points", type=int, default=4, help="đo ít nhất số mức tải này trước khi dừng sớm (mặc định 4)")
     ap.add_argument("--timeout", type=float, default=30.0, help="request lâu hơn thế bị tính là lỗi (đã vỡ SLO)")
     ap.add_argument("--port", type=int, default=8792)
     a = ap.parse_args()
+    if a.min_rate_points < 1:
+        ap.error("--min-rate-points phải ≥ 1")
+    if a.rates and len(set(a.rates)) < a.min_rate_points:
+        ap.error("--rates cần ít nhất --min-rate-points mức khác nhau")
     model = find_model(a.model, "*Q4_K_M*.gguf")
     make = payload_fn(a.prefix, a.n_predict)
     per_slot = 4096 if a.n_predict <= 512 else 8192  # 3k-token prompt + output must fit in one slot
@@ -96,8 +111,7 @@ def main():
                 print(f"  -np {np_}  rate {rate:6.3f}/s  p95 TTFT {s['ttft_p95_s'] or math.nan:7.2f}s  ITL p50 "
                       f"{(s['itl_p50_s'] or math.nan) * 1000:5.0f}ms  xong {s['achieved_rps']:.2f}/s  goodput {s['goodput_rps'] or 0:.3f}/s"
                       f"{'' if s['stable'] else '  ⚠ hàng chờ đang dài ra'}{'  lỗi ' + str(s['n_err']) if s['n_err'] else ''}")
-                if (s["ttft_p95_s"] and s["ttft_p95_s"] > a.stop_factor * a.slo_ttft) or (s["stable"] is False and len(pts) >= 2
-                                                                                         and pts[-2].get("stable") is False):
+                if should_stop(pts, a.slo_ttft, a.stop_factor, a.min_rate_points):
                     break  # two unstable levels in a row: the rest of the ladder only costs time
         k = knee(pts, a.slo_ttft)
         curves.append({"np": np_, "ctx": per_slot * np_, "argv": [argv[0].split("/")[-1]] + argv[1:], "points": pts, "knee_rate": k})
@@ -116,6 +130,7 @@ def main():
                   hline=(a.slo_ttft, f"SLO {a.slo_ttft:g} s"), marks=marks, ymax=max(a.slo_ttft * a.stop_factor, a.slo_ttft * 1.5))
     save("sweep.json", stamp(f"llama.cpp {version()}", model=model.split("/")[-1], slo={"ttft_p95_s": a.slo_ttft, "itl_s": a.slo_itl},
                              load={"kind": "open-loop poisson", "burstiness": a.burstiness, "n_per_rate": a.n, "n_predict": a.n_predict,
+                                   "min_rate_points": a.min_rate_points,
                                    "ignore_eos": True, "prefix": a.prefix, "seed": a.seed}, rates=rates, curves=curves))
 
 

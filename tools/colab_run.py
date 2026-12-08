@@ -196,6 +196,12 @@ def write_report(folder: Path, state: dict) -> None:
     if state.get("sweep_exploratory"):
         lines += ["", "**Không có bản qua gate.** Phép đo tải dùng Q8 làm mốc thí nghiệm để đủ số đo task 4. "
                   "Không dùng kết quả này làm khuyến nghị triển khai và không sửa ngưỡng sau khi đã xem số."]
+    if state.get("sweep_retry"):
+        lines += ["", "## Lượt đo tải bổ sung", "",
+                  "Phần quant và các đường slot không đo lại được giữ từ lượt gốc. "
+                  "Đường slot được bổ sung lấy từ lượt chạy mới có cùng model, dữ liệu và SLO. "
+                  "Xem SWEEP_RETRY.json để biết dải tải ghi trước đo. "
+                  "sweep.original.json giữ nguyên lượt cũ, sweep.retry.json giữ riêng số đo mới."]
     if state.get("error"):
         lines += ["", "## Lỗi trong lần chạy", "", state["error"]]
     (folder / "submission" / "CUDA_REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -225,7 +231,8 @@ Chỉ cần tải ZIP này về máy. Models và base logits có thể bỏ cùn
 """
     (folder / "BAN_GIAO.md").write_text(readme, encoding="utf-8")
     archive = folder.parent / f"lab22-cuda-{folder.name}.zip"
-    names = ["quant.json", "quant.svg", "sweep.json", "sweep.svg", "kv.json", "prompt_order.json", "prompt_order.svg"]
+    names = ["quant.json", "quant.svg", "sweep.json", "sweep.svg", "sweep.original.json", "sweep.retry.json",
+             "kv.json", "prompt_order.json", "prompt_order.svg"]
     paths = [folder / "BAN_GIAO.md"] + [folder / "results" / name for name in names]
     paths += list((folder / "submission").glob("*"))
     paths += list((folder / "results" / "logs").glob("*.log"))
